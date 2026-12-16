@@ -2,6 +2,7 @@ import { normalizeCategoryCode } from './categories.js';
 import { layout, infoLayout } from './layout.js?v=20261020-letter-spacing';
 import { drawBackground } from './background.js';
 const fontFamily = 'Arial, Helvetica, sans-serif';
+const vehicleLabel = 'Fahrzeuge:';
 function setTextFont(ctx, size, weight, box = {}) {
   ctx.font = weight + ' ' + size + 'px ' + fontFamily;
   // Resolve tracking at the fitted size so measuring and drawing stay identical.
@@ -50,18 +51,41 @@ function drawText(ctx, text, box, color, warnings, weight = 700) {
 export function fitVehicleLines(ctx, vehicles, box) {
   // Wrap between complete vehicle abbreviations; keep separators inside each line.
   for (let size = box.maxSize; size >= box.minSize; size--) {
+    setTextFont(ctx, size, 700, box);
+    const prefixWidth = ctx.measureText(vehicleLabel + ' ').width;
     setTextFont(ctx, size, 400, box);
-    const lines = []; let line = 'Fahrzeuge: ';
+    const measureLine = (text, index) => ctx.measureText(text).width + (index === 0 ? prefixWidth : 0);
+    const lines = [];
+    let line = '';
     for (const vehicle of vehicles) {
-      const candidate = line + (line === 'Fahrzeuge: ' ? '' : ' · ') + vehicle;
-      if (ctx.measureText(candidate).width > box.width && line !== 'Fahrzeuge: ') {
+      const candidate = line ? line + ' · ' + vehicle : vehicle;
+      if (line && measureLine(candidate, lines.length) > box.width) {
         lines.push(line); line = vehicle;
       } else line = candidate;
     }
     lines.push(line);
-    if (lines.length <= box.maxLines && lines.length * size * (box.lineHeight ?? 1.2) <= box.height && lines.every(text => ctx.measureText(text).width <= box.width)) return { size, lines, overflow: false };
+    if (lines.length <= box.maxLines && lines.length * size * (box.lineHeight ?? 1.2) <= box.height && lines.every((text, index) => measureLine(text, index) <= box.width)) {
+      lines[0] = vehicleLabel + ' ' + lines[0];
+      return { size, lines, prefixWidth, overflow: false };
+    }
   }
   return { size: box.minSize, lines: [], overflow: true };
+}
+function drawVehicles(ctx, vehicles, box, warnings) {
+  const { size, lines, prefixWidth, overflow } = fitVehicleLines(ctx, vehicles, box);
+  if (overflow) {
+    warnings.push('Zu viele Fahrzeuge für zwei Zeilen. Bitte weniger Fahrzeuge auswählen.');
+    return;
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(box.x, box.y, box.width, box.height); ctx.clip();
+  ctx.fillStyle = box.color; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  if (box.contrast) { ctx.shadowColor = readableColor(box.color) + '99'; ctx.shadowBlur = 2; }
+  setTextFont(ctx, size, 700, box);
+  ctx.fillText(vehicleLabel, box.x, box.y);
+  setTextFont(ctx, size, 400, box);
+  ctx.fillText(lines[0].slice(vehicleLabel.length + 1), box.x + prefixWidth, box.y);
+  lines.slice(1).forEach((line, index) => ctx.fillText(line, box.x, box.y + (index + 1) * size * (box.lineHeight ?? 1.2)));
+  ctx.restore();
 }
 export function cropGeometry(image, crop) {
   const box = layout.photo, iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
@@ -130,14 +154,10 @@ export function renderPost(canvas, state, config, image, scale = 1, backgroundIm
     drawText(ctx, category.code, { x: 96, y: 765, width: tagWidth - 24, height: 40, maxSize: 32, minSize: 14, maxLines: 1, align: 'center' }, readableColor(category.color), warnings);
     // The chosen team text color takes precedence over automatic background sampling.
     const bodyBox = box => ({ ...box, contrast: Boolean(backgroundImage || config.background?.gradientEnabled), color: textColor });
-    const description = bodyBox(layout.description);
+    const description = { ...bodyBox(layout.description), align: state.descriptionAlignment === 'left' ? 'left' : 'center' };
     drawText(ctx, state.description || 'Kurzbeschreibung des Einsatzes', description, config.descriptionUsesCategoryColor ? category.color : description.color, warnings);
     const selectedVehicles = (config.vehicles || []).filter(code => (state.vehicles || []).includes(code));
-    if (selectedVehicles.length) {
-      const box = bodyBox(layout.vehicles), fit = fitVehicleLines(ctx, selectedVehicles, box);
-      if (fit.overflow) warnings.push('Zu viele Fahrzeuge für zwei Zeilen. Bitte weniger Fahrzeuge auswählen.');
-      fit.lines.forEach((line, index) => drawText(ctx, line, { ...box, y: box.y + index * fit.size * (box.lineHeight ?? 1.2), height: fit.size * (box.lineHeight ?? 1.2), maxSize: fit.size, minSize: fit.size, maxLines: 1 }, box.color, warnings, 400));
-    }
+    if (selectedVehicles.length) drawVehicles(ctx, selectedVehicles, bodyBox(layout.vehicles), warnings);
     const detailsColor = bodyBox(layout.time).color;
     ctx.strokeStyle = detailsColor; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(60, 1135); ctx.lineTo(1020, 1135); ctx.stroke();
     const label = { contrast: Boolean(backgroundImage || config.background?.gradientEnabled), y: 1155, height: 30, maxSize: 22, minSize: 18, maxLines: 1, letterSpacingEm: .05 };
