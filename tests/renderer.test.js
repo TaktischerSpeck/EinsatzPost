@@ -90,7 +90,13 @@ test('renders custom backgrounds, selected vehicles, matched header sizes and a 
     assert.deepEqual(year.args, ['2026', 1020, 59]); assert.match(year.font, /30px/);
     assert.ok(texts.some(text => JSON.stringify(text.args) === '["05.10.",1020,132]'));
     assert.ok(!texts.some(text => text.args[0] === '05.10.2026'));
-    assert.ok(texts.some(text => text.args[0] === 'Fahrzeuge: HLF20 · ELW'));
+    const vehicleLabel = texts.find(text => text.args[0] === 'Fahrzeuge:');
+    const vehicleNames = texts.find(text => text.args[0] === 'HLF20 · ELW');
+    assert.deepEqual(vehicleLabel.args, ['Fahrzeuge:', 60, 1035]);
+    assert.match(vehicleLabel.font, /^700 32px/);
+    ctx.font = vehicleLabel.font;
+    assert.deepEqual(vehicleNames.args, ['HLF20 · ELW', 60 + ctx.measureText('Fahrzeuge: ').width, 1035]);
+    assert.match(vehicleNames.font, /^400 32px/);
     assert.ok(!texts.some(text => text.args[0].includes('UNKNOWN')));
     assert.equal(texts.find(text => text.args[0] === 'Kleinbrand').color, '#12222B');
     assert.equal(year.color, '#12222b');
@@ -154,7 +160,7 @@ test('renders optional duration centrally with alarm left and location centered 
     assert.ok(texts.some(item => item.text === '12:00 Uhr' && item.x === 60 && item.align === 'left'));
     assert.ok(texts.some(item => item.text === 'Groß-Bieberau' && item.x === 870 && item.align === 'center'));
     assert.ok(texts.some(item => item.text === 'EINSATZORT' && item.x === 870 && item.align === 'center'));
-    assert.ok(texts.some(item => item.text === 'Fahrzeuge: HLF20 · ELW' && /32px/.test(item.font)));
+    assert.ok(texts.some(item => item.text === 'HLF20 · ELW' && /^400 32px/.test(item.font)));
     assert.equal(texts.some(item => item.text === 'EINSATZDAUER'), Boolean(duration?.trim()));
     if (duration?.trim()) assert.ok(texts.some(item => item.text === duration && item.x === 540 && item.align === 'center'));
   }
@@ -209,10 +215,12 @@ test('wraps long vehicle lists at normal size and applies the optional category 
     const description = texts.filter(item => item.y >= layout.description.y && item.y < layout.vehicles.y);
     assert.ok(description.every(item => item.color === (enabled ? '#235CA1' : '#12222B')));
     const lines = texts.filter(item => item.y >= layout.vehicles.y && item.y < 1135);
-    assert.equal(lines.length, 2);
+    const [label, ...vehicleLines] = lines;
+    assert.equal(label.text, 'Fahrzeuge:');
+    assert.equal(vehicleLines.length, 2);
     assert.ok(lines.every(item => /32px/.test(item.font)));
-    assert.equal(lines.map(item => item.text).join(' · '), 'Fahrzeuge: ' + vehicles.join(' · '));
-    assert.ok(lines.every(item => !item.text.startsWith('·')));
+    assert.equal(vehicleLines.map(item => item.text).join(' · '), vehicles.join(' · '));
+    assert.ok(vehicleLines.every(item => !item.text.startsWith('·')));
     assert.ok(layout.description.y - (layout.photo.y + layout.photo.height) >= 60);
   }
 });
@@ -226,7 +234,7 @@ test('uses the configured text color for incident details at both export sizes',
     const config = { ...defaults, colors: { ...defaults.colors, text: '#F7FAFC' }, vehicles: ['HLF20'] };
     const state = { number: '123', date: '2026-10-08', category: 'H 1', description: 'Patientenrettung', time: '12:00', duration: '45 Min.', location: 'Ober-Ramstadt', vehicles: ['HLF20'], crop: {} };
     assert.deepEqual(renderPost({ getContext: () => ctx }, state, config, null, scale), []);
-    for (const text of ['Patientenrettung', 'Fahrzeuge: HLF20', 'ALARMIERUNG', 'EINSATZORT', '12:00 Uhr', 'EINSATZDAUER', '45 Min.', 'Ober-Ramstadt']) {
+    for (const text of ['Patientenrettung', 'Fahrzeuge:', 'HLF20', 'ALARMIERUNG', 'EINSATZORT', '12:00 Uhr', 'EINSATZDAUER', '45 Min.', 'Ober-Ramstadt']) {
       assert.equal(texts.find(item => item.text === text).color, '#F7FAFC');
     }
   }
@@ -240,6 +248,17 @@ test('vehicle wrapping preserves complete abbreviations and warns instead of tru
   assert.equal(fit.size, 32);
   for (const code of ['TLF 20/40 SL', 'DLAK 23/12', 'LF 16/12']) assert.ok(fit.lines.some(line => line.includes(code)));
   assert.equal(fitVehicleLines(context(), Array(40).fill('LONG VEHICLE 123'), layout.vehicles).overflow, true);
+
+  const ctx = context(), measureText = ctx.measureText;
+  ctx.measureText = function (text) {
+    const { width } = measureText.call(this, text);
+    return { width: this.font.startsWith('700 ') ? width * 1.2 : width };
+  };
+  ctx.font = '400 32px Arial';
+  const width = ctx.measureText('Fahrzeuge: HLF20 · ELW').width;
+  const fitted = fitVehicleLines(ctx, ['HLF20', 'ELW'], { ...layout.vehicles, width });
+  assert.equal(fitted.size, 32);
+  assert.deepEqual(fitted.lines, ['Fahrzeuge: HLF20', 'ELW']);
 });
 
 test('informative posts render with optional images and notes at both resolutions without incident data', async () => {
@@ -283,7 +302,7 @@ test('informative text overflow is reported and old vehicle selections normalize
   }
 });
 
-test('readable line spacing is used for fitting and rendering at both export sizes', async () => {
+test('multiline descriptions support both alignments with readable line spacing at both export sizes', async () => {
   const { fitText, fitVehicleLines, renderPost, dateLabel } = await load();
   const { layout, infoLayout } = await import('../public/layout.js');
   assert.equal(dateLabel('2026-10-12'), '12.10.');
@@ -297,16 +316,20 @@ test('readable line spacing is used for fitting and rendering at both export siz
   const vehicleFit = fitVehicleLines(context(), vehicles, { ...layout.vehicles, height: 70 });
   assert.equal(vehicleFit.overflow, false);
   assert.ok(vehicleFit.lines.length * vehicleFit.size * layout.vehicles.lineHeight <= 70);
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2]) for (const descriptionAlignment of [undefined, 'center', 'left']) {
     const ctx = context(), texts = [];
-    ctx.fillText = (text, x, y) => texts.push({ text, y, font: ctx.font });
-    const state = { number: '123', date: '2026-10-12', category: 'F 1', description: 'Patientenrettung\nmittels Drehleiter', vehicles, crop: {} };
+    ctx.fillText = (text, x, y) => texts.push({ text, x, y, align: ctx.textAlign, font: ctx.font });
+    const state = { number: '123', date: '2026-10-12', category: 'F 1', description: 'Patientenrettung\nmittels Drehleiter', descriptionAlignment, vehicles, crop: {} };
     assert.deepEqual(renderPost({ getContext: () => ctx }, state, { ...defaults, vehicles }, null, scale), []);
     const description = texts.filter(item => ['Patientenrettung', 'mittels Drehleiter'].includes(item.text));
     assert.equal(description.length, 2);
     const size = parseFloat(description[0].font.split(' ')[1]);
     assert.equal(description[1].y - description[0].y, size * layout.description.lineHeight);
-    const lines = texts.filter(item => item.y >= layout.vehicles.y && item.y < layout.vehicles.y + layout.vehicles.height);
+    for (const line of description) {
+      assert.equal(line.align, descriptionAlignment ?? 'center');
+      assert.equal(line.x, descriptionAlignment === 'left' ? 60 : 540);
+    }
+    const lines = texts.filter(item => item.font.startsWith('400 ') && item.y >= layout.vehicles.y && item.y < layout.vehicles.y + layout.vehicles.height);
     assert.equal(lines.length, 2);
     assert.equal(lines[1].y - lines[0].y, 32 * layout.vehicles.lineHeight);
     assert.ok(lines.every(item => item.font.startsWith('400 ')));

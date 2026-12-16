@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17343b">
 <title>EinsatzPost · Feuerwehr-Posts</title><meta name="description" content="Einsatzgrafiken einfach erstellen. Feste Vorlage, sichere Abstände und Export für Instagram.">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=20261020-letter-spacing"><script type="module" src="/editor.js?v=20261020-letter-spacing"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=20261020-letter-spacing"><script type="module" src="/editor.js?v=20261216-post-layout"></script>
 </head>
 <body>
 <header class="app-header"><a href="/" class="wordmark"><span class="logo-mark" aria-hidden="true">E<span>↗</span></span><span>Einsatz<span class="brand-light">Post</span></span></a><div class="header-right"><span class="team-label">Für dein Feuerwehr-Team</span><button id="open-admin" class="button quiet" type="button">Einstellungen <span aria-hidden="true">⚙</span></button></div></header>
@@ -22,7 +22,9 @@
 <div class="two-columns"><label>Einsatznummer<input id="number" name="number" inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" placeholder="z. B. 124" required></label><label>Datum<input id="date" name="date" type="date" required></label></div>
 <label>Einsatzkategorie<select id="category" name="category" required></select></label>
 <label>Kurzbeschreibung<textarea id="description" name="description" maxlength="200" rows="2" placeholder="z. B. Unterstützung des Rettungsdienstes" required></textarea><span class="field-help"><span>Schriftgröße passt sich automatisch an.</span><span id="char-count">0 / 200</span></span></label>
-<div id="preset-buttons" class="presets" aria-label="Textvorschläge"></div><fieldset class="vehicle-fieldset"><legend>Fahrzeuge <span class="optional">(optional · mehrere auswählbar)</span></legend><div id="vehicle-options" class="vehicle-options"></div><p id="vehicles-empty" class="field-help" hidden>Noch keine Fahrzeuge hinterlegt. In den Einstellungen Kürzel hinzufügen.</p></fieldset>
+<div id="preset-buttons" class="presets" aria-label="Textvorschläge"></div>
+<label>Ausrichtung der Kurzbeschreibung<select id="description-alignment" name="description-alignment"><option value="center" selected>Zentriert</option><option value="left">Linksbündig</option></select></label>
+<fieldset class="vehicle-fieldset"><legend>Fahrzeuge <span class="optional">(optional · mehrere auswählbar)</span></legend><div id="vehicle-options" class="vehicle-options"></div><p id="vehicles-empty" class="field-help" hidden>Noch keine Fahrzeuge hinterlegt. In den Einstellungen Kürzel hinzufügen.</p></fieldset>
 <label>Weitere Kräfte / externe Einsatzmittel <span class="optional">(Freitext)</span><textarea id="externalResources" name="externalResources" maxlength="500" rows="2" placeholder="z. B. Polizei, OR1-10"></textarea></label><div id="external-options" class="presets" aria-label="Weitere Kräfte hinzufügen"></div>
 <label>Einsatzdauer <span class="optional">(optional)</span><input id="duration" name="duration" maxlength="32" placeholder="z. B. 1 Std. 20 Min."></label>
 <div class="two-columns"><label>Alarmierungszeit<input id="time" name="time" type="time" required></label><label>Einsatzort<input id="location" name="location" maxlength="100" placeholder="Ober-Ramstadt" required></label></div>
