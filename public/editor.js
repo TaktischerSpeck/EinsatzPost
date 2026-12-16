@@ -1,5 +1,5 @@
 import { normalizeCategoryCode, normalizeVehicleCode } from './categories.js';
-import { renderPost, cropGeometry } from './renderer.js?v=20261020-letter-spacing';
+import { renderPost, cropGeometry } from './renderer.js?v=20261216-post-layout';
 import { layout } from './layout.js?v=20261020-letter-spacing';
 import { generateCaption, placeholders } from './caption.js';
 
@@ -16,6 +16,7 @@ const today = () => {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 };
 const state = () => ({ ...Object.fromEntries(fields.map(id => [id, $(id).value])), crop: { ...crop }, vehicles: [...vehicles],
+  descriptionAlignment: $('description-alignment').value,
   postType: $('post-type').value, headline: $('headline').value, infoText: $('info-text').value,
   captionTemplate: $('caption-template').value, hideEmptyLines: $('hide-empty-lines').checked });
 function notify(message) {
@@ -255,6 +256,7 @@ $('admin-background-upload').addEventListener('change', async event => {
 $('remove-background').addEventListener('click', () => { adminBackgroundGeneration++; adminBackgroundData = ''; updateBackgroundPreview(); $('save-config').disabled = !adminEnabled; });
 
 fields.forEach(id => $(id).addEventListener('input', render));
+$('description-alignment').addEventListener('change', render);
 $('post-form').addEventListener('submit', event => event.preventDefault());
 $('image-upload').addEventListener('change', async event => {
   const file = event.target.files[0];
@@ -343,6 +345,7 @@ $('load-draft').addEventListener('click', async () => {
     $('headline').value = draft.state.headline ?? ''; $('info-text').value = draft.state.infoText ?? '';
     updateMode();
     fields.forEach(id => { $(id).value = id === 'category' ? normalizeCategoryCode(draft.state[id]) : draft.state[id] ?? ''; });
+    $('description-alignment').value = draft.state.descriptionAlignment === 'left' ? 'left' : 'center';
     if (!config.categories.some(item => item.code === $('category').value)) $('category').value = config.categories[0].code;
     vehicles = Array.isArray(draft.state.vehicles) ? draft.state.vehicles : []; populateVehicles();
     $('caption-template').value = typeof draft.state.captionTemplate === 'string' ? draft.state.captionTemplate : config.captionTemplate;
