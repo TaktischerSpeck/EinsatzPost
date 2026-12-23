@@ -26,6 +26,11 @@ test('serves the app, reports health and blocks private paths', async t => {
   const { request } = await fixture(t);
   assert.equal((await request('/')).status, 200);
   assert.equal((await request('/editor.js')).headers.get('content-type'), 'text/javascript; charset=utf-8');
+  for (const style of ['400Regular', '700Bold']) {
+    const response = await request('/fonts/IBMPlexSans_' + style + '.woff2');
+    assert.equal(response.headers.get('content-type'), 'font/woff2');
+    assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii', 0, 4), 'wOF2');
+  }
   assert.equal((await (await request('/api/health')).json()).status, 'ok');
   for (const route of ['/server.js', '/.env', '/%2e%2e%5cconfig/defaults.json', '/data/config.json', '/%00']) assert.equal((await request(route)).status, 404);
   assert.equal((await request('/', { method: 'POST' })).status, 405);
