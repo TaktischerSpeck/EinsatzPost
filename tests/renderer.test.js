@@ -383,3 +383,71 @@ test('letter spacing participates in fitting, wrapping, tags and both export siz
     assert.ok(tag[0] + tag[2] <= 1020);
   }
 });
+
+test('keeps umlauts inside the clip in the category, description and vehicle rows', async () => {
+  const { renderPost } = await load();
+  const config = { ...defaults, vehicles: ['ÖL'] };
+  for (const scale of [1, 2]) {
+    const ctx = context(), drawn = [];
+    let clip;
+    ctx.rect = (x, y, w, h) => { clip = { top: y, bottom: y + h }; };
+    ctx.measureText = function (text) {
+      const size = parseFloat(this.font.split(' ')[1]);
+      return { width: text.length * size * .5, actualBoundingBoxAscent: /Ö/.test(text) ? 5 : 0, actualBoundingBoxDescent: size };
+    };
+    ctx.fillText = (text, x, y) => {
+      if (!text.includes('Ö')) return;
+      assert.ok(y - 5 > clip.top && y + ctx.measureText(text).actualBoundingBoxDescent < clip.bottom);
+      drawn.push(text);
+    };
+    const state = { category: 'H 1 – Ölspur', description: 'Ölschlieren', vehicles: ['ÖL'], crop: {} };
+    assert.deepEqual(renderPost({ getContext: () => ctx }, state, config, null, scale), []);
+    assert.deepEqual(drawn, ['H 1 – Ölspur', 'Ölschlieren', 'ÖL']);
+  }
+});
+
+test('icon layout retains header and photo, reflows optional fields and wraps vehicle names', async t => {
+  const { renderPost } = await load();
+  const { iconLayout } = await import('../public/layout.js');
+  const previous = global.Path2D;
+  global.Path2D = class { constructor(path) { assert.match(path, /^M/); } };
+  t.after(() => { if (previous) global.Path2D = previous; else delete global.Path2D; });
+  const fleet = ['MTW', 'HLF 20', 'DLA-K 23/12', 'LF 10', 'GW-L 2', 'KdoW', 'TLF 20/40 SL'];
+  const config = { ...defaults, vehicles: fleet, descriptionUsesCategoryColor: true };
+  for (const scale of [1, 2]) for (const duration of ['', '1 Std. 20 Min.']) for (const vehicles of [[], fleet]) {
+    const ctx = context(), texts = [], icons = [];
+    const boxes = iconLayout(!!duration, vehicles.length > 0);
+    ctx.translate = (x, y) => icons.push([x, y]);
+    ctx.fillText = (text, x, y) => texts.push({ text, x, y, font: ctx.font, color: ctx.fillStyle });
+    const state = { number: '191', date: '2026-12-23', category: 'H 1 – Ölspur', incidentLayout: 'icons',
+      description: 'Ölschlieren im Stadtgebiet', time: '11:57', location: 'Stadtgebiet', duration, vehicles, crop: {} };
+    const draw = () => renderPost({ getContext: () => ctx }, state, config, null, scale);
+    assert.deepEqual(draw(), []);
+    const find = value => texts.find(item => item.text === value);
+    assert.equal(find('EINSATZ 191').x, 60);
+    assert.equal(find('23.12.').x, 1020);
+    assert.ok(find(state.category).y < 838);
+    assert.equal(find(state.description).x, 60);
+    assert.equal(find(state.description).color, '#235CA1');
+    assert.match(find(state.description).font, /IBM Plex Sans/);
+    assert.equal(find('11:57 Uhr').x, boxes.time.value.x);
+    assert.equal(find('Stadtgebiet').x, boxes.location.value.x);
+    assert.equal(!!find('EINSATZDAUER'), !!duration);
+    assert.equal(!!find('Fahrzeuge:'), !!vehicles.length);
+    assert.equal(icons.length, 2 + Number(!!duration) + Number(!!vehicles.length));
+    if (vehicles.length) {
+      const lines = texts.filter(item => item.y >= boxes.vehicles.y && item.y < 1280 && item.font.startsWith('400 '));
+      assert.equal(lines.length, 2);
+      assert.equal(lines.map(item => item.text).join(' · '), fleet.join(' · '));
+    }
+    texts.length = 0;
+    state.descriptionAlignment = 'center';
+    draw();
+    assert.equal(find(state.description).x, 540);
+    state.incidentLayout = 'original';
+    texts.length = icons.length = 0;
+    draw();
+    assert.equal(icons.length, 0);
+    assert.doesNotMatch(find(state.description).font, /IBM Plex Sans/);
+  }
+});

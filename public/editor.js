@@ -1,6 +1,6 @@
 import { normalizeCategoryCode, normalizeVehicleCode } from './categories.js';
-import { renderPost, cropGeometry } from './renderer.js?v=20261216-post-layout';
-import { layout } from './layout.js?v=20261020-letter-spacing';
+import { renderPost, cropGeometry } from './renderer.js?v=20261223-icons';
+import { layout } from './layout.js?v=20261223-icons';
 import { generateCaption, placeholders } from './caption.js';
 
 const $ = id => document.getElementById(id);
@@ -16,6 +16,7 @@ const today = () => {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 };
 const state = () => ({ ...Object.fromEntries(fields.map(id => [id, $(id).value])), crop: { ...crop }, vehicles: [...vehicles],
+  incidentLayout: $('incident-layout').value,
   descriptionAlignment: $('description-alignment').value,
   postType: $('post-type').value, headline: $('headline').value, infoText: $('info-text').value,
   captionTemplate: $('caption-template').value, hideEmptyLines: $('hide-empty-lines').checked });
@@ -256,6 +257,10 @@ $('admin-background-upload').addEventListener('change', async event => {
 $('remove-background').addEventListener('click', () => { adminBackgroundGeneration++; adminBackgroundData = ''; updateBackgroundPreview(); $('save-config').disabled = !adminEnabled; });
 
 fields.forEach(id => $(id).addEventListener('input', render));
+$('incident-layout').addEventListener('change', () => {
+  $('description-alignment').value = $('incident-layout').value === 'icons' ? 'left' : 'center';
+  render();
+});
 $('description-alignment').addEventListener('change', render);
 $('post-form').addEventListener('submit', event => event.preventDefault());
 $('image-upload').addEventListener('change', async event => {
@@ -345,6 +350,7 @@ $('load-draft').addEventListener('click', async () => {
     $('headline').value = draft.state.headline ?? ''; $('info-text').value = draft.state.infoText ?? '';
     updateMode();
     fields.forEach(id => { $(id).value = id === 'category' ? normalizeCategoryCode(draft.state[id]) : draft.state[id] ?? ''; });
+    $('incident-layout').value = draft.state.incidentLayout === 'icons' ? 'icons' : 'original';
     $('description-alignment').value = draft.state.descriptionAlignment === 'left' ? 'left' : 'center';
     if (!config.categories.some(item => item.code === $('category').value)) $('category').value = config.categories[0].code;
     vehicles = Array.isArray(draft.state.vehicles) ? draft.state.vehicles : []; populateVehicles();
@@ -446,10 +452,21 @@ $('admin-form').addEventListener('submit', async event => {
   finally { $('save-config').disabled = !adminEnabled; }
 });
 
+async function loadIncidentFonts() {
+  try {
+    const faces = await Promise.all(['400Regular', '700Bold'].map(style =>
+      new FontFace('IBM Plex Sans', 'url(/fonts/IBMPlexSans_' + style + '.woff2)', { weight: style.slice(0, 3) }).load()
+    ));
+    for (const face of faces) document.fonts.add(face);
+  } catch (error) {
+    console.warn('Using system fonts for incident details.', error);
+  }
+}
+
 async function initialize() {
   $('date').value = today(); updateMode();
   try {
-    const response = await fetch('/api/config');
+    const [response] = await Promise.all([fetch('/api/config'), loadIncidentFonts()]);
     if (!response.ok) throw new Error();
     const data = await response.json();
     config = data.config; revision = data.revision; adminEnabled = data.adminEnabled;
