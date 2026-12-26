@@ -194,3 +194,33 @@ The icon layout uses locally hosted IBM Plex Sans Regular and Bold (see
 `public/fonts/OFL.txt`) and Tabler outline icons (see `public/tabler-license.txt`).
 It adds a middle column for the duration when supplied. The vehicle row and its
 divider only appear when vehicles are selected. No build step is needed.
+
+## Shared symbol photos
+
+Open **Einstellungen → Symbolbilder verwalten** with the team's admin key.
+Create or rename a category, select it, then choose one or more JPG, PNG or WebP
+files. Edit each title and expand its category list to assign additional groups.
+Choose **Einstellungen speichern** to commit all changes. Closing the dialog
+without saving discards the changes. A category cannot be deleted while it is
+the only group for a picture. Removing an image removes it from all groups.
+
+Under **Einsatzbild → Symbolbild auswählen**, choose a category or search by
+title and select a thumbnail. The editor uses the same crop, draft and export
+workflow as a local upload. Selecting an image does not change the incident type,
+vehicle list, caption or layout. The same picker is available for information posts.
+
+Team images are accessible to anyone who can access the editor. Only changes
+require the admin key. Use separate access control for private deployments.
+Ordinary incident photo uploads stay on the device. Back up the entire
+`DATA_DIR`, including `config.json` and `symbols/`, outside the Git deployment.
+The server stores normalized JPEGs and thumbnails separately from the settings.
+No new dependency, database or migration command is required.
+
+The editor accepts up to 100 groups and 200 images, with 20 MB per input file.
+It resizes uploads locally to a maximum edge of 2160 pixels and creates 360-pixel
+previews. New encoded images may total 21 MiB per save. The API accepts up to
+24 MiB including the settings. Use smaller batches if the reverse proxy has a
+lower limit. **Bildpaket importieren** also accepts an EinsatzPost-1 JSON package
+containing categories and images with title, categories, data and thumb (JPEG
+data URLs). A matching id from a previous import skips that entry. Packages and
+team photos are intentionally kept out of this repository.

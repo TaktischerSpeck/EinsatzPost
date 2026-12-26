@@ -3,6 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { parseGallery, sendImage, saveWithImages } = require('./gallery');
 const defaults = require('./config/defaults.json');
 
 function normalizeCategoryCode(value) {
@@ -59,7 +60,8 @@ function validateConfig(input) {
   if (typeof descriptionUsesCategoryColor !== 'boolean') throw new Error('Invalid description color toggle');
   const categoryCatalogVersion = input.categoryCatalogVersion ?? 0;
   if (!Number.isInteger(categoryCatalogVersion) || categoryCatalogVersion < 0 || categoryCatalogVersion > 1) throw new Error('Invalid category catalog version');
-  return { categoryCatalogVersion, descriptionUsesCategoryColor, brand: input.brand.trim(), footer: input.footer.trim(), colors, vehicles, externalResources: externalResources.map(value => value.trim()),
+  return { ...(input.gallery === undefined ? {} : { gallery: parseGallery(input.gallery).gallery }),
+    categoryCatalogVersion, descriptionUsesCategoryColor, brand: input.brand.trim(), footer: input.footer.trim(), colors, vehicles, externalResources: externalResources.map(value => value.trim()),
     captionTemplate, background: { gradientEnabled: background.gradientEnabled, gradientStart: background.gradientStart, gradientEnd: background.gradientEnd,
       gradientAngle: background.gradientAngle, imageData: background.imageData, imageOpacity: background.imageOpacity },
     categories, presets: input.presets.map(item => item.trim()) };
@@ -116,7 +118,7 @@ function createServer(options = {}) {
     let size = 0; const chunks = [];
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > 2000000) throw Object.assign(new Error('Body too large'), { status: 413 });
+      if (size > 24 * 1024 * 1024) throw Object.assign(new Error('Body too large'), { status: 413 });
       chunks.push(chunk);
     }
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
@@ -133,6 +135,11 @@ function createServer(options = {}) {
       try { pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); }
       catch { return json(res, 400, { error: 'Ungültige Adresse.' }); }
       if (pathname === '/api/health' && req.method === 'GET') return json(res, 200, { status: 'ok', application: 'EinsatzPost' });
+      if (pathname.startsWith('/api/symbols/')) {
+        if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'Methode nicht erlaubt.' });
+        if (await sendImage(req, res, dataDir, config.gallery, pathname)) return;
+        return json(res, 404, { error: 'Symbolbild nicht gefunden.' });
+      }
       if (pathname === '/api/config') {
         if (req.method === 'GET') return json(res, 200, { config, revision, adminEnabled: adminToken.length >= 16 });
         if (req.method !== 'PUT') { res.setHeader('Allow', 'GET, PUT'); return json(res, 405, { error: 'Methode nicht erlaubt.' }); }
@@ -145,17 +152,27 @@ function createServer(options = {}) {
         if (!authorized(req)) { attempt.count++; attempts.set(ip, attempt); return json(res, 401, { error: 'Admin-Schlüssel ist ungültig.' }); }
         if (!(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { error: 'JSON erwartet.' });
         const body = await readBody(req);
-        let validated;
-        try { validated = validateConfig(body.config); }
-        catch { return json(res, 400, { error: 'Eindeutige Kürzel, gültige Farben und ausgefüllte Texte erforderlich.' }); }
+        if (body?.revision !== revision) return json(res, 409, { error: 'Einstellungen zwischenzeitlich geändert. Seite neu laden und erneut bearbeiten.' });
+        let validated, uploads = new Map();
+        try {
+          // Older clients must not erase the team's library when editing colors.
+          let gallery = config.gallery;
+          if (body.config?.gallery !== undefined) {
+            ({ gallery, uploads } = parseGallery(body.config.gallery, gallery || { images: [] }));
+          }
+          validated = validateConfig({ ...body.config, gallery });
+        }
+        catch { return json(res, 400, { error: 'Bitte Kürzel, Farben, Texte und Symbolbilder prüfen. Keine doppelten Bilder oder Kategorien verwenden.' }); }
         const result = writeQueue.then(async () => {
           if (body.revision !== revision) return false;
           await fs.mkdir(dataDir, { recursive: true });
-          const tempFile = configFile + '.' + crypto.randomUUID() + '.tmp';
-          try {
-            await fs.writeFile(tempFile, JSON.stringify(validated, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-            await fs.rename(tempFile, configFile);
-          } finally { await fs.rm(tempFile, { force: true }).catch(() => {}); }
+          await saveWithImages(dataDir, config.gallery, validated.gallery, uploads, async () => {
+            const tempFile = configFile + '.' + crypto.randomUUID() + '.tmp';
+            try {
+              await fs.writeFile(tempFile, JSON.stringify(validated, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+              await fs.rename(tempFile, configFile);
+            } finally { await fs.rm(tempFile, { force: true }).catch(() => {}); }
+          });
           config = validated; revision = configRevision(config); return true;
         });
         writeQueue = result.catch(() => {});

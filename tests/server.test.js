@@ -239,3 +239,77 @@ test('sorts saved categories naturally and upgrades the ladder without changing 
   const restarted = await fixture(t, token, dataDir);
   assert.deepEqual((await (await restarted.request('/api/config')).json()).config, loaded.config);
 });
+
+const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJVAA//Z';
+const exampleGallery = () => ({
+  categories: ['ELW', 'Hilfeleistung'],
+  images: [{ title: 'ELW 1', categories: ['ELW', 'Hilfeleistung'], data: sampleJpeg, thumb: sampleJpeg }]
+});
+
+test('symbol gallery requires admin, separates binaries, persists and removes both sizes', async t => {
+  const first = await fixture(t);
+  const { config, revision } = await (await first.request('/api/config')).json();
+  const changed = { ...config, gallery: exampleGallery() };
+  assert.equal((await first.request('/api/config', writeOptions(changed, revision, 'invalid'))).status, 401);
+  const saved = await first.request('/api/config', writeOptions(changed, revision));
+  assert.equal(saved.status, 200);
+  const result = await saved.json();
+  const image = result.config.gallery.images[0];
+  assert.match(image.id, /^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(image).sort(), ['categories', 'id', 'title']);
+  assert.ok(!(await fs.readFile(path.join(first.dataDir, 'config.json'), 'utf8')).includes('base64'));
+  const api = await fixture(t, token, first.dataDir);
+  const endpoint = '/api/symbols/' + image.id;
+  for (const suffix of ['', '/thumb']) {
+    const response = await api.request(endpoint + suffix);
+    assert.equal(response.headers.get('content-type'), 'image/jpeg');
+    assert.equal(Buffer.from(await response.arrayBuffer()).toString('base64'), sampleJpeg.split(',')[1]);
+  }
+  assert.equal((await api.request(endpoint, { method: 'PUT' })).status, 405);
+  const oldClient = await api.request('/api/config', writeOptions({ ...config, brand: 'New brand' }, result.revision));
+  const retained = await oldClient.json();
+  assert.deepEqual(retained.config.gallery, result.config.gallery);
+  assert.equal((await api.request('/api/config', writeOptions(changed, result.revision))).status, 409);
+  retained.config.gallery.images = [];
+  assert.equal((await api.request('/api/config', writeOptions(retained.config, retained.revision))).status, 200);
+  assert.equal((await api.request(endpoint)).status, 404);
+  assert.equal((await api.request(endpoint + '/thumb')).status, 404);
+  assert.deepEqual(await fs.readdir(path.join(first.dataDir, 'symbols')), []);
+});
+
+test('gallery rejects invalid files, missing categories and unregistered image references', async t => {
+  const { request } = await fixture(t);
+  const { config, revision } = await (await request('/api/config')).json();
+  for (const change of [
+    gallery => gallery.categories.push(' elw '),
+    gallery => gallery.images[0].categories = ['Unknown'],
+    gallery => gallery.images[0].categories = [],
+    gallery => gallery.images[0].data = 'data:image/jpeg;base64,/9j/AAAA',
+    gallery => gallery.images[0].thumb = 'data:image/svg+xml;base64,PHN2Zz4=',
+    gallery => gallery.images.push(gallery.images[0]),
+    gallery => gallery.images = [{ id: '1'.repeat(64), title: 'Test', categories: ['ELW'] }]
+  ]) {
+    const gallery = exampleGallery();
+    change(gallery);
+    assert.equal((await request('/api/config', writeOptions({ ...config, gallery }, revision))).status, 400);
+  }
+  assert.equal((await request('/api/symbols/not-an-id')).status, 404);
+  assert.equal((await (await request('/api/config')).json()).revision, revision);
+});
+
+test('gallery category changes and filters preserve the remaining memberships', async () => {
+  const { filterImages, changeGroup, removeGroup, importPack } = await import('../public/gallery.js');
+  const gallery = exampleGallery();
+  changeGroup(gallery, 'ELW', 'Einsatzleitung');
+  changeGroup(gallery, '', 'Logistik');
+  assert.throws(() => changeGroup(gallery, '', 'logistik'));
+  assert.equal(filterImages(gallery.images, 'Einsatzleitung', 'elw').length, 1);
+  assert.equal(filterImages(gallery.images, 'Logistik').length, 0);
+  removeGroup(gallery, 'Hilfeleistung');
+  assert.throws(() => removeGroup(gallery, 'Einsatzleitung'));
+  const pack = { ...gallery, format: 'EinsatzPost-1' };
+  const imported = importPack({ categories: [], images: [] }, pack);
+  assert.deepEqual(imported, gallery);
+  assert.deepEqual(importPack(imported, pack), imported);
+  assert.throws(() => importPack(imported, { ...pack, images: [{ title: 'Invalid' }] }));
+});

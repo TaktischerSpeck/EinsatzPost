@@ -1,9 +1,14 @@
+import { setupGallery } from './gallery.js?v=20261226';
 import { normalizeCategoryCode, normalizeVehicleCode } from './categories.js';
 import { renderPost, cropGeometry } from './renderer.js?v=20261223-icons';
 import { layout } from './layout.js?v=20261223-icons';
 import { generateCaption, placeholders } from './caption.js';
 
 const $ = id => document.getElementById(id);
+const gallery = setupGallery($, async (blob, title, signal) => {
+  await loadImage(blob, 'Symbolbild · ' + title, true, signal);
+  if (!signal.aborted) notify('Symbolbild übernommen. Ausschnitt bei Bedarf anpassen.');
+});
 const fields = ['number', 'date', 'category', 'description', 'time', 'duration', 'location', 'externalResources'];
 let config, revision = 0, image = null, imageBlob = null, imageName = '';
 let crop = { x: .5, y: .5, zoom: 1, mode: 'cover' };
@@ -63,6 +68,7 @@ function syncCrop() {
   render();
 }
 function populateConfig() {
+  gallery.update(config.gallery);
   const previous = normalizeCategoryCode($('category').value);
   $('category').replaceChildren(...config.categories.map(item => new Option(item.code === item.label ? item.code : item.code + ' · ' + item.label, item.code)));
   if (config.categories.some(item => item.code === previous)) $('category').value = previous;
@@ -121,7 +127,7 @@ function populateVehicles() {
   $('vehicles-empty').hidden = config.vehicles.length > 0;
 }
 
-async function loadImage(blob, name, resetCrop = true) {
+async function loadImage(blob, name, resetCrop = true, signal) {
   if (!/^image\/(jpeg|png|webp)$/.test(blob.type)) throw new Error('Bitte ein JPG-, PNG- oder WebP-Bild wählen.');
   if (blob.size > 20 * 1024 * 1024) throw new Error('Das Bild ist größer als 20 MB.');
   const generation = ++imageGeneration;
@@ -143,7 +149,7 @@ async function loadImage(blob, name, resetCrop = true) {
     const finalImage = new Image();
     try { finalImage.src = normalizedURL; await finalImage.decode(); }
     finally { URL.revokeObjectURL(normalizedURL); }
-    if (generation !== imageGeneration) return;
+    if (generation !== imageGeneration || signal?.aborted) return;
     image = finalImage; imageBlob = normalized; imageName = name || 'Einsatzbild';
     if (resetCrop) crop = { x: .5, y: .5, zoom: 1, mode: finalImage.naturalHeight > finalImage.naturalWidth ? 'contain' : 'cover' };
     syncCrop();
@@ -405,6 +411,7 @@ function categoryRow(item) {
 }
 $('open-admin').addEventListener('click', () => {
   if (!config) return;
+  gallery.edit();
   $('admin-brand').value = config.brand; $('admin-footer').value = config.footer; $('admin-presets').value = config.presets.join('\n');
   for (const key of ['background', 'header', 'footer', 'text']) $('admin-color-' + key).value = config.colors[key];
   $('admin-vehicles').value = config.vehicles.join('\n');
@@ -417,6 +424,7 @@ $('open-admin').addEventListener('click', () => {
   $('admin-background-opacity').value = config.background.imageOpacity;
   adminBackgroundGeneration++; adminBackgroundData = config.background.imageData; updateBackgroundPreview();
   $('category-rows').replaceChildren(...config.categories.map(categoryRow));
+  $('gallery-save').hidden = !adminEnabled;
   $('admin-token').value = ''; $('admin-disabled').hidden = adminEnabled; $('save-config').disabled = !adminEnabled;
   errorAt('admin-error', ''); $('admin-dialog').showModal();
 });
@@ -427,6 +435,7 @@ $('add-category').addEventListener('click', () => {
   if ($('category-rows').children.length >= 40) return notify('Maximal 40 Kategorien möglich.');
   $('category-rows').append(categoryRow({ code: '', label: '', color: '#297b8d' }));
 });
+$('gallery-save').addEventListener('click', () => $('save-config').click());
 $('admin-form').addEventListener('submit', async event => {
   event.preventDefault(); errorAt('admin-error', '');
   const categories = [...$('category-rows').children].map(row => Object.fromEntries([...row.querySelectorAll('[data-field]')].map(input => [input.dataset.field, input.value])));
@@ -442,14 +451,18 @@ $('admin-form').addEventListener('submit', async event => {
       gradientEnd: $('admin-gradient-end').value, gradientAngle: 90,
       imageData: adminBackgroundData, imageOpacity: Number($('admin-background-opacity').value) }
   };
-  $('save-config').disabled = true;
+  $('gallery-save').disabled = $('save-config').disabled = true;
   try {
+    nextConfig.gallery = gallery.read();
     const response = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + $('admin-token').value }, body: JSON.stringify({ config: nextConfig, revision }) });
+    if (response.status === 413) throw new Error('Datenmenge zu groß. Bitte weniger Bilder gleichzeitig speichern.');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Speichern fehlgeschlagen.');
     config = data.config; revision = data.revision; await loadConfiguredBackground(); populateConfig(); closeAdmin(); notify('Team-Einstellungen gespeichert.');
-  } catch (error) { errorAt('admin-error', error.message); }
-  finally { $('save-config').disabled = !adminEnabled; }
+  } catch (error) {
+    errorAt('admin-error', error.message);
+    $('admin-error').scrollIntoView({ block: 'center' });
+  } finally { $('gallery-save').disabled = $('save-config').disabled = !adminEnabled; }
 });
 
 async function loadIncidentFonts() {
