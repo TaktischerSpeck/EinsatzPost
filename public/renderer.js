@@ -206,7 +206,7 @@ function drawOriginalDetails(ctx, state, selectedVehicles, titleColor, textColor
 function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, warnings, crestImage) {
   const boxes = iconLayout(Boolean(crestImage), vehicles.length > 0);
   const body = { family: '"IBM Plex Sans", ' + fontFamily, letterSpacingEm: .01, contrast, color: textColor };
-  const title = { ...body, ...boxes.description, align: state.descriptionAlignment === 'center' ? 'center' : 'left' };
+  const title = { ...body, ...boxes.description, align: state.descriptionAlignment === 'left' ? 'left' : 'center' };
   drawText(ctx, state.description || 'Kurzbeschreibung des Einsatzes', title, titleColor, warnings);
   const detail = (column, icon, label, value) => {
     drawIncidentIcon(ctx, icon, ...column.icon, textColor);
