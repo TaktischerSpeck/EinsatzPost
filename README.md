@@ -123,7 +123,6 @@ Under Format Your Own Message, you can edit emojis, labels, order, and line brea
 | {datum_kurz} | For example, 03.10.2026 |
 | {jahr} | Incident year |
 | {zeit} | Time, without the word “Uhr” |
-| {einsatzdauer} | Optional incident duration, e.g. “1 Std. 20 Min.” |
 | {fahrzeuge} | Selected vehicle abbreviations, separated by commas |
 | {weitere_kraefte} | Free text describing additional forces |
 | {kategorie} | Category abbreviation |
@@ -162,9 +161,12 @@ Branch rules must allow this automation; any required reviews remain enforced.
 No personal access token is required. To retry an interrupted promotion, manually
 run **Check EinsatzPost** on `dev` (optionally supplying a PR number).
 
-The optional incident duration accepts text such as `1 Std. 20 Min.` and appears
-between the alarm time and the location. Use `{einsatzdauer}` in a posting template
-to include it in the caption; empty duration lines follow the hide-empty-lines setting.
+Under **Vorlage verwalten → Stadtwappen** an administrator can upload, replace
+or remove a shared crest. Use a transparent PNG for best results. JPEG and
+WebP also work (up to 20 MB). The editor stores a PNG of up to 400 px per side
+in the team configuration. Anyone with editor access can see it. Both incident
+layouts center it between the alarm time and location without cropping. Without
+a crest the row shows just those two fields. Information posts are unchanged.
 
 
 ## Incident category catalog
@@ -192,7 +194,7 @@ drafts without a layout retain the original layout. Informative posts are unchan
 
 The icon layout uses locally hosted IBM Plex Sans Regular and Bold (see
 `public/fonts/OFL.txt`) and Tabler outline icons (see `public/tabler-license.txt`).
-It adds a middle column for the duration when supplied. The vehicle row and its
+The vehicle row and its
 divider only appear when vehicles are selected. No build step is needed.
 
 ## Shared symbol photos

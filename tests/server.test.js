@@ -313,3 +313,25 @@ test('gallery category changes and filters preserve the remaining memberships', 
   assert.deepEqual(importPack(imported, pack), imported);
   assert.throws(() => importPack(imported, { ...pack, images: [{ title: 'Invalid' }] }));
 });
+
+test('only admins can save or clear a crest and older clients preserve it across restarts', async t => {
+  const { request, dataDir } = await fixture(t);
+  const crestData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAALSURBVAiZY2BABwAAEgABb/pjtwAAAABJRU5ErkJggg==';
+  const { revision } = await (await request('/api/config')).json();
+  const config = { ...defaults, crestData };
+  assert.equal((await request('/api/config', writeOptions(config, revision, 'wrong'))).status, 401);
+  const large = Buffer.from(crestData.split(',')[1], 'base64');
+  large.writeUInt32BE(401, 16);
+  for (const invalid of [42, 'data:image/svg+xml;base64,YQ==', 'data:image/png;base64,YQ==',
+    'data:image/png;base64,' + large.toString('base64'), 'x'.repeat(1000001)]) {
+    assert.equal((await request('/api/config', writeOptions({ ...defaults, crestData: invalid }, revision))).status, 400);
+  }
+  assert.equal((await request('/api/config', writeOptions(config, revision))).status, 200);
+  const fresh = await fixture(t, token, dataDir);
+  const stored = await (await fresh.request('/api/config')).json();
+  assert.equal(stored.config.crestData, crestData);
+  const legacy = await (await fresh.request('/api/config', writeOptions(defaults, stored.revision))).json();
+  assert.equal(legacy.config.crestData, crestData);
+  const cleared = await (await fresh.request('/api/config', writeOptions({ ...defaults, crestData: '' }, legacy.revision))).json();
+  assert.equal(cleared.config.crestData, undefined);
+});

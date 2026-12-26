@@ -1,6 +1,6 @@
 import { normalizeCategoryCode } from './categories.js';
-import { layout, infoLayout, iconLayout } from './layout.js?v=20261223-icons';
-import { drawIncidentIcon } from './incident-icons.js';
+import { layout, infoLayout, iconLayout } from './layout.js?v=20261226-crest';
+import { drawIncidentIcon } from './incident-icons.js?v=20261226-crest';
 import { drawBackground } from './background.js';
 const fontFamily = 'Arial, Helvetica, sans-serif';
 const vehicleLabel = 'Fahrzeuge:';
@@ -120,7 +120,7 @@ function readableColor(hex) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
   return r * .2126 + g * .7152 + b * .0722 > .179 ? '#12222b' : '#ffffff';
 }
-export function renderPost(canvas, state, config, image, scale = 1, backgroundImage = null) {
+export function renderPost(canvas, state, config, image, scale = 1, backgroundImage = null, crestImage = null) {
   canvas.width = layout.width * scale; canvas.height = layout.height * scale;
   const ctx = canvas.getContext('2d'); ctx.scale(scale, scale);
   const info = state.postType === 'info';
@@ -170,15 +170,24 @@ export function renderPost(canvas, state, config, image, scale = 1, backgroundIm
     const vehicles = (config.vehicles || []).filter(code => (state.vehicles || []).includes(code));
     const contrast = Boolean(backgroundImage || config.background?.gradientEnabled);
     const titleColor = config.descriptionUsesCategoryColor ? category.color : textColor;
+    if (config.crestData && !crestImage) warnings.push('Stadtwappen konnte nicht geladen werden. Bitte in den Einstellungen prüfen.');
     const drawDetails = state.incidentLayout === 'icons' ? drawIconDetails : drawOriginalDetails;
-    drawDetails(ctx, state, vehicles, titleColor, textColor, contrast, warnings);
+    drawDetails(ctx, state, vehicles, titleColor, textColor, contrast, warnings, crestImage);
   }
   ctx.fillStyle = colors.footer; ctx.fillRect(0, 1280, 1080, 70);
   drawText(ctx, config.footer, { x: 60, y: 1302, width: 960, height: 28, maxSize: 21, minSize: 13, maxLines: 1, align: 'center' }, footerText, warnings, 400);
   return warnings;
 }
 
-function drawOriginalDetails(ctx, state, selectedVehicles, titleColor, textColor, contrast, warnings) {
+function drawCrest(ctx, image, box) {
+  if (!image) return;
+  const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+  const scale = box.size / Math.max(width, height);
+  const w = width * scale, h = height * scale;
+  ctx.drawImage(image, box.x + (box.size - w) / 2, box.y + (box.size - h) / 2, w, h);
+}
+
+function drawOriginalDetails(ctx, state, selectedVehicles, titleColor, textColor, contrast, warnings, crestImage) {
   // The chosen team text color takes precedence over automatic background sampling.
   const bodyBox = box => ({ ...box, contrast, color: textColor });
   const description = { ...bodyBox(layout.description), align: state.descriptionAlignment === 'left' ? 'left' : 'center' };
@@ -190,16 +199,12 @@ function drawOriginalDetails(ctx, state, selectedVehicles, titleColor, textColor
   drawText(ctx, 'ALARMIERUNG', { ...label, x: layout.time.x, width: layout.time.width }, detailsColor, warnings);
   drawText(ctx, 'EINSATZORT', { ...label, x: layout.location.x, width: layout.location.width, align: 'center' }, detailsColor, warnings);
   drawText(ctx, state.time ? state.time + ' Uhr' : '—', bodyBox(layout.time), bodyBox(layout.time).color, warnings);
-  if ((state.duration || '').trim()) {
-    drawText(ctx, 'EINSATZDAUER', { ...label, x: layout.duration.x, width: layout.duration.width, align: 'center' }, detailsColor, warnings);
-    drawText(ctx, state.duration.trim(), bodyBox(layout.duration), bodyBox(layout.duration).color, warnings, 600);
-  }
+  drawCrest(ctx, crestImage, layout.crest);
   drawText(ctx, state.location || 'Einsatzort', bodyBox(layout.location), bodyBox(layout.location).color, warnings, 600);
 }
 
-function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, warnings) {
-  const duration = state.duration?.trim();
-  const boxes = iconLayout(Boolean(duration), vehicles.length > 0);
+function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, warnings, crestImage) {
+  const boxes = iconLayout(Boolean(crestImage), vehicles.length > 0);
   const body = { family: '"IBM Plex Sans", ' + fontFamily, letterSpacingEm: .01, contrast, color: textColor };
   const title = { ...body, ...boxes.description, align: state.descriptionAlignment === 'center' ? 'center' : 'left' };
   drawText(ctx, state.description || 'Kurzbeschreibung des Einsatzes', title, titleColor, warnings);
@@ -209,7 +214,7 @@ function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, 
     drawText(ctx, value, { ...body, ...column.value }, textColor, warnings);
   };
   detail(boxes.time, 'clock', 'ALARMIERUNG', state.time ? state.time + ' Uhr' : '—');
-  if (duration) detail(boxes.duration, 'stopwatch', 'EINSATZDAUER', duration);
+  drawCrest(ctx, crestImage, boxes.crest);
   detail(boxes.location, 'map-pin', 'EINSATZORT', state.location || 'Einsatzort');
   if (!vehicles.length) return;
   ctx.strokeStyle = textColor;

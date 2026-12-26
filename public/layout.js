@@ -6,7 +6,7 @@ export const layout = Object.freeze({
   vehicles: { x: 60, y: 1035, width: 960, height: 80, maxSize: 32, minSize: 18, maxLines: 2, lineHeight: 1.25 },
   location: { x: 720, y: 1199, width: 300, height: 76, maxSize: 36, minSize: 18, maxLines: 2, lineHeight: 1.3, align: 'center' },
   time: { x: 60, y: 1199, width: 300, height: 76, maxSize: 36, minSize: 20, maxLines: 1 },
-  duration: { x: 380, y: 1199, width: 320, height: 76, maxSize: 36, minSize: 18, maxLines: 2, lineHeight: 1.3, align: 'center' }
+  crest: { x: 484, y: 1152, size: 112 }
 });
 
 export function infoLayout(hasImage) {
@@ -20,15 +20,14 @@ export function infoLayout(hasImage) {
 }
 
 // The template shares its header, photo, category tag and footer with the original.
-export function iconLayout(hasDuration, hasVehicles) {
-  const count = hasDuration ? 3 : 2;
-  const stride = 972 / count;
-  const icon = hasDuration ? 56 : 72;
-  const inset = hasDuration ? 64 : 80;
+export function iconLayout(hasCrest, hasVehicles) {
+  const gap = hasCrest ? 152 : 12;
+  const width = (layout.width - 2 * layout.margin - gap) / 2;
+  const icon = 72, inset = 80;
   const top = hasVehicles ? 1004 : 1052;
   const column = index => {
-    const x = layout.margin + stride * index;
-    const text = { x: x + inset, width: stride - inset - 12 };
+    const x = layout.margin + (width + gap) * index;
+    const text = { x: x + inset, width: width - inset };
     return {
       icon: [x - 6, top + 32 - icon / 2, icon],
       label: { ...text, y: top, height: 32, maxSize: 24, minSize: 17, maxLines: 1, letterSpacingEm: .025 },
@@ -37,7 +36,8 @@ export function iconLayout(hasDuration, hasVehicles) {
   };
   return {
     description: { ...layout.description, y: hasVehicles ? 854 : 880, height: 134, maxSize: 56, letterSpacingEm: .01, middle: true },
-    time: column(0), duration: hasDuration ? column(1) : null, location: column(count - 1),
+    time: column(0), location: column(1),
+    crest: { ...layout.crest, y: top - 12 },
     divider: 1128,
     vehicleIcon: [50, 1152, 98],
     vehicles: { ...layout.vehicles, x: 162, width: 858, y: 1148, height: 106, maxSize: 34, middle: true }

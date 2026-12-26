@@ -1,7 +1,7 @@
 import { normalizeCategoryCode } from './categories.js';
 export const placeholders = [
   ['einsatznummer', 'Einsatznummer'], ['ort', 'Ort'], ['datum', 'Datum ausgeschrieben'],
-  ['einsatzdauer', 'Einsatzdauer'], ['datum_kurz', 'Datum kurz'], ['jahr', 'Jahr'], ['zeit', 'Uhrzeit'],
+  ['datum_kurz', 'Datum kurz'], ['jahr', 'Jahr'], ['zeit', 'Uhrzeit'],
   ['fahrzeuge', 'Fahrzeuge'], ['weitere_kraefte', 'Weitere Kräfte'],
   ['kategorie', 'Kategorie'], ['beschreibung', 'Kurzbeschreibung'],
   ['feuerwehr', 'Feuerwehrname']
@@ -19,7 +19,6 @@ export function captionValues(state, config) {
     einsatznummer: state.number || '', ort: (state.location || '').trim(),
     datum: date ? new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date) : '',
     datum_kurz: date ? state.date.split('-').reverse().join('.') : '',
-    einsatzdauer: (state.duration || '').trim(),
     jahr: date ? state.date.slice(0, 4) : '', zeit: state.time || '',
     fahrzeuge: (config.vehicles || []).filter(code => (state.vehicles || []).includes(code)).join(', '),
     weitere_kraefte: (state.externalResources || '').trim().replace(/\s*\n\s*/g, ', '),
@@ -28,9 +27,19 @@ export function captionValues(state, config) {
     beschreibung: (state.description || '').trim(), feuerwehr: config.brand || ''
   };
 }
+// Keep other fields in older templates, including lines shared with the retired token.
+export function cleanCaptionTemplate(template) {
+  const legacy = /\{\{einsatzdauer\}\}|\{einsatzdauer\}|<einsatzdauer>/i;
+  return String(template).replace(/\r\n?/g, '\n').split('\n').map(line => {
+    if (!legacy.test(line)) return line;
+    const rest = line.replace(/(?:⏱️?\s*)?(?:(?:einsatz)?dauer\s*:?\s*)?(?:\{\{einsatzdauer\}\}|\{einsatzdauer\}|<einsatzdauer>)/gi, '');
+    return rest.replace(/^\s*[|·/–,-]\s*|\s*[|·/–,-]\s*$/g, '').replace(/([|·/–,-])\s*\1/g, '$1').trim() || null;
+  }).filter(line => line !== null).join('\n');
+}
+
 export function generateCaption(template, state, config, hideEmptyLines = true) {
   const values = captionValues(state, config), unknown = new Set();
-  const lines = String(template).replace(/\r\n?/g, '\n').split('\n').map(line => {
+  const lines = cleanCaptionTemplate(template).split('\n').map(line => {
     let empty = false;
     const rendered = line.replace(tokens, (match, a, b, c) => {
       const key = (a || b || c).toLowerCase();

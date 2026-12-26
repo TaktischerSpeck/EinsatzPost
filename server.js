@@ -56,11 +56,20 @@ function validateConfig(input) {
     const bytes = Buffer.from(background.imageData.split(',')[1], 'base64');
     if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw new Error('Invalid JPEG');
   }
+  const crestData = input.crestData === undefined ? '' : input.crestData;
+  if (typeof crestData !== 'string' || crestData.length > 1000000) throw new Error('Invalid crest');
+  if (crestData) {
+    if (!/^data:image\/png;base64,[a-zA-Z0-9+/]+={0,2}$/.test(crestData)) throw new Error('Invalid crest format');
+    const png = Buffer.from(crestData.split(',')[1], 'base64');
+    if (png.length < 57 || png.toString('hex', 0, 16) !== '89504e470d0a1a0a0000000d49484452' ||
+        png.toString('hex', png.length - 12) !== '0000000049454e44ae426082' ||
+        ![png.readUInt32BE(16), png.readUInt32BE(20)].every(n => n > 0 && n <= 400)) throw new Error('Invalid crest PNG');
+  }
   const descriptionUsesCategoryColor = input.descriptionUsesCategoryColor ?? false;
   if (typeof descriptionUsesCategoryColor !== 'boolean') throw new Error('Invalid description color toggle');
   const categoryCatalogVersion = input.categoryCatalogVersion ?? 0;
   if (!Number.isInteger(categoryCatalogVersion) || categoryCatalogVersion < 0 || categoryCatalogVersion > 1) throw new Error('Invalid category catalog version');
-  return { ...(input.gallery === undefined ? {} : { gallery: parseGallery(input.gallery).gallery }),
+  return { ...(crestData ? { crestData } : {}), ...(input.gallery === undefined ? {} : { gallery: parseGallery(input.gallery).gallery }),
     categoryCatalogVersion, descriptionUsesCategoryColor, brand: input.brand.trim(), footer: input.footer.trim(), colors, vehicles, externalResources: externalResources.map(value => value.trim()),
     captionTemplate, background: { gradientEnabled: background.gradientEnabled, gradientStart: background.gradientStart, gradientEnd: background.gradientEnd,
       gradientAngle: background.gradientAngle, imageData: background.imageData, imageOpacity: background.imageOpacity },
@@ -160,9 +169,9 @@ function createServer(options = {}) {
           if (body.config?.gallery !== undefined) {
             ({ gallery, uploads } = parseGallery(body.config.gallery, gallery || { images: [] }));
           }
-          validated = validateConfig({ ...body.config, gallery });
+          validated = validateConfig({ crestData: config.crestData, ...body.config, gallery });
         }
-        catch { return json(res, 400, { error: 'Bitte Kürzel, Farben, Texte und Symbolbilder prüfen. Keine doppelten Bilder oder Kategorien verwenden.' }); }
+        catch { return json(res, 400, { error: 'Bitte Kürzel, Farben, Texte, Stadtwappen und Symbolbilder prüfen. Keine doppelten Bilder oder Kategorien verwenden.' }); }
         const result = writeQueue.then(async () => {
           if (body.revision !== revision) return false;
           await fs.mkdir(dataDir, { recursive: true });

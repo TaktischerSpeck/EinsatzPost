@@ -37,12 +37,14 @@ test('supports all documented fields and multiline free text without HTML execut
   assert.equal(result.text, '03.10.2026 | 2026 | Feuerwehr Ober-Ramstadt | Polizei, OR1-10 <script>');
 });
 
-test('duration is an optional placeholder and omitted for older drafts', async () => {
-  const { generateCaption } = await load();
-  const template = '#{einsatznummer}\n⏱️ Dauer: {einsatzdauer}';
-  assert.equal(generateCaption(template, { ...state, duration: ' 1 Std. 20 Min. ' }, config).text, '#145\n⏱️ Dauer: 1 Std. 20 Min.');
-  assert.equal(generateCaption(template, state, config).text, '#145');
-  assert.equal(generateCaption('<einsatzdauer> / {{einsatzdauer}}', { ...state, duration: '45 Min.' }, config).text, '45 Min. / 45 Min.');
+test('retired duration tokens are removed from old captions without losing adjacent values', async () => {
+  const { generateCaption, placeholders } = await load();
+  assert.ok(!placeholders.some(([key]) => key === 'einsatzdauer'));
+  const template = '#{einsatznummer}\n⏱️ Dauer: {einsatzdauer}\n<einsatzdauer> / {{einsatzdauer}}\n{jahr} · Dauer: {einsatzdauer} · {datum_kurz}';
+  for (const hide of [true, false]) {
+    const result = generateCaption(template, { ...state, duration: '45 Min.' }, config, hide);
+    assert.deepEqual(result, { text: '#145\n2026 · 03.10.2026', unknown: [] });
+  }
 });
 
 test('preserves exact category names and recognizes legacy draft codes', async () => {

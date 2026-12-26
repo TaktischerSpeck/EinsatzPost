@@ -147,22 +147,26 @@ test('header pairs use identical fitted font sizes and the accent bar is 1.5 tim
   }
 });
 
-test('renders optional duration centrally with alarm left and location centered right in both export sizes', async () => {
+test('renders an optional crest centrally with alarm left and location centered right in both export sizes', async () => {
   const { renderPost } = await load();
   const { layout } = await import('../public/layout.js');
-  for (const scale of [1, 2]) for (const duration of [undefined, '', '  ', '1 Std. 20 Min.']) {
-    const ctx = context(), texts = [];
+  for (const scale of [1, 2]) for (const crest of [null, { width: 80, height: 160 }]) {
+    const ctx = context(), texts = [], images = [];
+    ctx.drawImage = (...args) => images.push(args);
     ctx.fillText = (text, x, y) => texts.push({ text, x, y, align: ctx.textAlign, font: ctx.font });
-    const state = { number: '123', date: '2026-10-07', time: '12:00', duration, category: 'F1', description: 'Ausgelöste Brandmeldeanlage', location: 'Groß-Bieberau', vehicles: ['HLF20', 'ELW'], crop: {} };
+    const state = { number: '123', date: '2026-10-07', time: '12:00', duration: '45 Min.', category: 'F1', description: 'Ausgelöste Brandmeldeanlage', location: 'Groß-Bieberau', vehicles: ['HLF20', 'ELW'], crop: {} };
     const config = { ...defaults, vehicles: ['HLF20', 'ELW'] };
-    assert.deepEqual(renderPost({ getContext: () => ctx }, state, config, null, scale), []);
+    assert.deepEqual(renderPost({ getContext: () => ctx }, state, config, null, scale, null, crest), []);
     assert.ok(!texts.some(item => item.text === 'Brandeinsatz'));
     assert.ok(texts.some(item => item.text === '12:00 Uhr' && item.x === 60 && item.align === 'left'));
     assert.ok(texts.some(item => item.text === 'Groß-Bieberau' && item.x === 870 && item.align === 'center'));
     assert.ok(texts.some(item => item.text === 'EINSATZORT' && item.x === 870 && item.align === 'center'));
     assert.ok(texts.some(item => item.text === 'HLF20 · ELW' && /^400 32px/.test(item.font)));
-    assert.equal(texts.some(item => item.text === 'EINSATZDAUER'), Boolean(duration?.trim()));
-    if (duration?.trim()) assert.ok(texts.some(item => item.text === duration && item.x === 540 && item.align === 'center'));
+    assert.ok(!texts.some(item => ['EINSATZDAUER', '45 Min.'].includes(item.text)));
+    assert.deepEqual(images, crest ? [[crest, 512, 1152, 56, 112]] : []);
+    images.length = 0;
+    renderPost({ getContext: () => ctx }, { ...state, postType: 'info', headline: 'Info' }, config, null, scale, null, crest);
+    assert.deepEqual(images, []);
   }
   assert.ok(layout.description.height < 146);
   assert.ok(layout.vehicles.maxSize > 20);
@@ -232,9 +236,9 @@ test('uses the configured text color for incident details at both export sizes',
     ctx.getImageData = () => { throw new Error('Explicit colors must not sample the canvas'); };
     ctx.fillText = text => texts.push({ text, color: ctx.fillStyle });
     const config = { ...defaults, colors: { ...defaults.colors, text: '#F7FAFC' }, vehicles: ['HLF20'] };
-    const state = { number: '123', date: '2026-10-08', category: 'H 1', description: 'Patientenrettung', time: '12:00', duration: '45 Min.', location: 'Ober-Ramstadt', vehicles: ['HLF20'], crop: {} };
+    const state = { number: '123', date: '2026-10-08', category: 'H 1', description: 'Patientenrettung', time: '12:00', location: 'Ober-Ramstadt', vehicles: ['HLF20'], crop: {} };
     assert.deepEqual(renderPost({ getContext: () => ctx }, state, config, null, scale), []);
-    for (const text of ['Patientenrettung', 'Fahrzeuge:', 'HLF20', 'ALARMIERUNG', 'EINSATZORT', '12:00 Uhr', 'EINSATZDAUER', '45 Min.', 'Ober-Ramstadt']) {
+    for (const text of ['Patientenrettung', 'Fahrzeuge:', 'HLF20', 'ALARMIERUNG', 'EINSATZORT', '12:00 Uhr', 'Ober-Ramstadt']) {
       assert.equal(texts.find(item => item.text === text).color, '#F7FAFC');
     }
   }
@@ -414,14 +418,15 @@ test('icon layout retains header and photo, reflows optional fields and wraps ve
   t.after(() => { if (previous) global.Path2D = previous; else delete global.Path2D; });
   const fleet = ['MTW', 'HLF 20', 'DLA-K 23/12', 'LF 10', 'GW-L 2', 'KdoW', 'TLF 20/40 SL'];
   const config = { ...defaults, vehicles: fleet, descriptionUsesCategoryColor: true };
-  for (const scale of [1, 2]) for (const duration of ['', '1 Std. 20 Min.']) for (const vehicles of [[], fleet]) {
-    const ctx = context(), texts = [], icons = [];
-    const boxes = iconLayout(!!duration, vehicles.length > 0);
+  for (const scale of [1, 2]) for (const crest of [null, { width: 160, height: 80 }]) for (const vehicles of [[], fleet]) {
+    const ctx = context(), texts = [], icons = [], images = [];
+    ctx.drawImage = (...args) => images.push(args);
+    const boxes = iconLayout(!!crest, vehicles.length > 0);
     ctx.translate = (x, y) => icons.push([x, y]);
     ctx.fillText = (text, x, y) => texts.push({ text, x, y, font: ctx.font, color: ctx.fillStyle });
     const state = { number: '191', date: '2026-12-23', category: 'H 1 – Ölspur', incidentLayout: 'icons',
-      description: 'Ölschlieren im Stadtgebiet', time: '11:57', location: 'Stadtgebiet', duration, vehicles, crop: {} };
-    const draw = () => renderPost({ getContext: () => ctx }, state, config, null, scale);
+      description: 'Ölschlieren im Stadtgebiet', time: '11:57', location: 'Stadtgebiet', vehicles, crop: {} };
+    const draw = () => renderPost({ getContext: () => ctx }, state, config, null, scale, null, crest);
     assert.deepEqual(draw(), []);
     const find = value => texts.find(item => item.text === value);
     assert.equal(find('EINSATZ 191').x, 60);
@@ -432,9 +437,16 @@ test('icon layout retains header and photo, reflows optional fields and wraps ve
     assert.match(find(state.description).font, /IBM Plex Sans/);
     assert.equal(find('11:57 Uhr').x, boxes.time.value.x);
     assert.equal(find('Stadtgebiet').x, boxes.location.value.x);
-    assert.equal(!!find('EINSATZDAUER'), !!duration);
+    assert.equal(find('EINSATZDAUER'), undefined);
+    assert.deepEqual(images, crest ? [[crest, 484, boxes.crest.y + 28, 112, 56]] : []);
+    if (crest) {
+      assert.ok(boxes.description.y + boxes.description.height <= boxes.crest.y);
+      assert.ok(boxes.time.value.x + boxes.time.value.width < boxes.crest.x);
+      assert.ok(boxes.location.icon[0] > boxes.crest.x + boxes.crest.size);
+      if (vehicles.length) assert.ok(boxes.crest.y + boxes.crest.size < boxes.divider);
+    }
     assert.equal(!!find('Fahrzeuge:'), !!vehicles.length);
-    assert.equal(icons.length, 2 + Number(!!duration) + Number(!!vehicles.length));
+    assert.equal(icons.length, 2 + Number(!!vehicles.length));
     if (vehicles.length) {
       const lines = texts.filter(item => item.y >= boxes.vehicles.y && item.y < 1280 && item.font.startsWith('400 '));
       assert.equal(lines.length, 2);
