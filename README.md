@@ -195,8 +195,9 @@ drafts without a layout retain the original layout. Informative posts are unchan
 
 The icon layout uses locally hosted IBM Plex Sans Regular and Bold (see
 `public/fonts/OFL.txt`) and Tabler outline icons (see `public/tabler-license.txt`).
-The vehicle row and its
-divider only appear when vehicles are selected. No build step is needed.
+The time and location are centered in equal-width columns on either side of
+the optional crest. Longer locations can span two lines. The centered vehicle
+list and its divider only appear when vehicles are selected. No build step is needed.
 
 ## Shared symbol photos
 

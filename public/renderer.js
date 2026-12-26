@@ -1,5 +1,5 @@
 import { normalizeCategoryCode } from './categories.js';
-import { layout, infoLayout, iconLayout } from './layout.js?v=20261226-crest';
+import { layout, infoLayout, iconLayout } from './layout.js?v=20261226-balanced';
 import { drawIncidentIcon } from './incident-icons.js?v=20261226-crest';
 import { drawBackground } from './background.js';
 const fontFamily = 'Arial, Helvetica, sans-serif';
@@ -66,7 +66,7 @@ export function fitVehicleLines(ctx, vehicles, box) {
   // Wrap between complete vehicle abbreviations; keep separators inside each line.
   for (let size = box.maxSize; size >= box.minSize; size--) {
     setTextFont(ctx, size, 700, box);
-    const prefixWidth = ctx.measureText(vehicleLabel + ' ').width;
+    const prefixWidth = box.separateLabel ? 0 : ctx.measureText(vehicleLabel + ' ').width;
     setTextFont(ctx, size, 400, box);
     const measureLine = (text, index) => ctx.measureText(text).width + (index === 0 ? prefixWidth : 0);
     const lines = [];
@@ -79,7 +79,7 @@ export function fitVehicleLines(ctx, vehicles, box) {
     }
     lines.push(line);
     if (lines.length <= box.maxLines && lines.length * size * (box.lineHeight ?? 1.2) <= box.height && lines.every((text, index) => measureLine(text, index) <= box.width)) {
-      lines[0] = vehicleLabel + ' ' + lines[0];
+      if (!box.separateLabel) lines[0] = vehicleLabel + ' ' + lines[0];
       return { size, lines, prefixWidth, overflow: false };
     }
   }
@@ -95,6 +95,13 @@ function drawVehicles(ctx, vehicles, box, warnings) {
   ctx.fillStyle = box.color; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   if (box.contrast) { ctx.shadowColor = readableColor(box.color) + '99'; ctx.shadowBlur = 2; }
   const y = textOrigin(ctx, lines, box, size * (box.lineHeight ?? 1.2));
+  if (box.separateLabel) {
+    ctx.textAlign = 'center';
+    setTextFont(ctx, size, 400, box);
+    lines.forEach((line, i) => ctx.fillText(line, box.x + box.width / 2, y + i * size * box.lineHeight));
+    ctx.restore();
+    return;
+  }
   setTextFont(ctx, size, 700, box);
   ctx.fillText(vehicleLabel, box.x, y);
   setTextFont(ctx, size, 400, box);
@@ -208,14 +215,30 @@ function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, 
   const body = { family: '"IBM Plex Sans", ' + fontFamily, letterSpacingEm: .01, contrast, color: textColor };
   const title = { ...body, ...boxes.description, align: state.descriptionAlignment === 'left' ? 'left' : 'center' };
   drawText(ctx, state.description || 'Kurzbeschreibung des Einsatzes', title, titleColor, warnings);
-  const detail = (column, icon, label, value) => {
-    drawIncidentIcon(ctx, icon, ...column.icon, textColor);
-    drawText(ctx, label, { ...body, ...column.label }, textColor, warnings);
-    drawText(ctx, value, { ...body, ...column.value }, textColor, warnings);
+  // Center the icon and label as a single unit, independently of the value length.
+  const heading = (center, y, icon, label) => {
+    const box = { ...body, maxSize: 23, minSize: 23, maxLines: 1, height: 32, middle: true, letterSpacingEm: .05 };
+    setTextFont(ctx, box.maxSize, 700, box);
+    const width = Math.ceil(ctx.measureText(label).width) + 2;
+    const size = icon === 'firetruck' ? 42 : 36;
+    const gap = 8, x = center - (width + gap + size) / 2;
+    drawIncidentIcon(ctx, icon, x, y - size / 2, size, textColor);
+    drawText(ctx, label, { ...box, x: x + size + gap, y: y - box.height / 2, width }, textColor, warnings);
   };
-  detail(boxes.time, 'clock', 'ALARMIERUNG', state.time ? state.time + ' Uhr' : '—');
+  const time = state.time ? state.time + ' Uhr' : '—';
+  const location = state.location || 'Einsatzort';
+  const value = { ...body, align: 'center', middle: true, maxSize: 38, minSize: 30, maxLines: 1, height: 48 };
+  // Reserve some space around short place names. Long ones can use both full lines.
+  const single = fitText(ctx, location, { ...value, width: boxes.location.width - 40 });
+  const twoLines = single.overflow;
+  const headingY = boxes.centerY - (twoLines ? 40 : 26);
+  const place = { ...value, ...boxes.location, y: headingY + 22, minSize: 18, maxSize: single.size };
+  if (twoLines) Object.assign(place, { height: 76, maxSize: 32, maxLines: 2, lineHeight: 1.18 });
+  heading(boxes.time.center, headingY, 'clock', 'ALARMIERUNG');
+  heading(boxes.location.center, headingY, 'map-pin', 'EINSATZORT');
+  const fitted = drawText(ctx, location, place, textColor, warnings);
+  drawText(ctx, time, { ...value, ...boxes.time, y: place.y, height: place.height, maxSize: Math.max(30, fitted.size) }, textColor, warnings);
   drawCrest(ctx, crestImage, boxes.crest);
-  detail(boxes.location, 'map-pin', 'EINSATZORT', state.location || 'Einsatzort');
   if (!vehicles.length) return;
   ctx.strokeStyle = textColor;
   ctx.lineWidth = 1.5;
@@ -223,6 +246,6 @@ function drawIconDetails(ctx, state, vehicles, titleColor, textColor, contrast, 
   ctx.moveTo(layout.margin, boxes.divider);
   ctx.lineTo(layout.width - layout.margin, boxes.divider);
   ctx.stroke();
-  drawIncidentIcon(ctx, 'firetruck', ...boxes.vehicleIcon, textColor);
+  heading(layout.width / 2, boxes.divider + 40, 'firetruck', 'FAHRZEUGE');
   drawVehicles(ctx, vehicles, { ...body, ...boxes.vehicles }, warnings);
 }

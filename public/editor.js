@@ -1,7 +1,7 @@
 import { setupGallery } from './gallery.js?v=20261226';
 import { normalizeCategoryCode, normalizeVehicleCode } from './categories.js';
-import { renderPost, cropGeometry } from './renderer.js?v=20261226-crest';
-import { layout } from './layout.js?v=20261226-crest';
+import { renderPost, cropGeometry } from './renderer.js?v=20261226-balanced';
+import { layout } from './layout.js?v=20261226-balanced';
 import { cleanCaptionTemplate, generateCaption, placeholders } from './caption.js?v=20261226-crest';
 
 const $ = id => document.getElementById(id);
