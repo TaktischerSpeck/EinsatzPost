@@ -18,3 +18,28 @@ export function infoLayout(hasImage) {
     text: { x: 60, y: 760, width: 960, height: 450, maxSize: 44, minSize: 26, maxLines: 14, lineHeight: 1.5 }
   };
 }
+
+// The template shares its header, photo, category tag and footer with the original.
+export function iconLayout(hasDuration, hasVehicles) {
+  const count = hasDuration ? 3 : 2;
+  const stride = 972 / count;
+  const icon = hasDuration ? 56 : 72;
+  const inset = hasDuration ? 64 : 80;
+  const top = hasVehicles ? 1004 : 1052;
+  const column = index => {
+    const x = layout.margin + stride * index;
+    const text = { x: x + inset, width: stride - inset - 12 };
+    return {
+      icon: [x - 6, top + 32 - icon / 2, icon],
+      label: { ...text, y: top, height: 32, maxSize: 24, minSize: 17, maxLines: 1, letterSpacingEm: .025 },
+      value: { ...text, y: top + 34, height: 80, maxSize: 40, minSize: 18, maxLines: 2, lineHeight: 1.25 }
+    };
+  };
+  return {
+    description: { ...layout.description, y: hasVehicles ? 854 : 880, height: 134, maxSize: 56, letterSpacingEm: .01, middle: true },
+    time: column(0), duration: hasDuration ? column(1) : null, location: column(count - 1),
+    divider: 1128,
+    vehicleIcon: [50, 1152, 98],
+    vehicles: { ...layout.vehicles, x: 162, width: 858, y: 1148, height: 106, maxSize: 34, middle: true }
+  };
+}

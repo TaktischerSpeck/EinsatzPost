@@ -182,3 +182,15 @@ colors are applied. Existing custom labels and other team settings are
 preserved. The original settings remain in
 `DATA_DIR/config.before-category-catalog-v1.json`. Later admin edits or removals
 are retained across restarts. Older local drafts with compact codes remain readable.
+
+## Incident layouts
+
+New incident reports start with **Mit Symbolen** and a left-aligned description.
+Use **Layout unter dem Foto** to switch to **Original** with a centered description.
+Both layouts allow overriding the alignment. Drafts remember both settings and
+drafts without a layout retain the original layout. Informative posts are unchanged.
+
+The icon layout uses locally hosted IBM Plex Sans Regular and Bold (see
+`public/fonts/OFL.txt`) and Tabler outline icons (see `public/tabler-license.txt`).
+It adds a middle column for the duration when supplied. The vehicle row and its
+divider only appear when vehicles are selected. No build step is needed.
