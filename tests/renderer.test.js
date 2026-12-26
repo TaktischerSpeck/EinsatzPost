@@ -435,23 +435,35 @@ test('icon layout retains header and photo, reflows optional fields and wraps ve
     assert.equal(find(state.description).x, 540);
     assert.equal(find(state.description).color, '#235CA1');
     assert.match(find(state.description).font, /IBM Plex Sans/);
-    assert.equal(find('11:57 Uhr').x, boxes.time.value.x);
-    assert.equal(find('Stadtgebiet').x, boxes.location.value.x);
+    assert.equal(find('11:57 Uhr').x, boxes.time.center);
+    assert.equal(find('Stadtgebiet').x, boxes.location.center);
+    assert.equal(boxes.time.center + boxes.location.center, 1080);
+    assert.equal(find('ALARMIERUNG').y, find('EINSATZORT').y);
+    assert.equal(find('11:57 Uhr').font, find('Stadtgebiet').font);
     assert.equal(find('EINSATZDAUER'), undefined);
-    assert.deepEqual(images, crest ? [[crest, 484, boxes.crest.y + 28, 112, 56]] : []);
+    assert.deepEqual(images, crest ? [[crest, 488, boxes.centerY - 26, 104, 52]] : []);
     if (crest) {
       assert.ok(boxes.description.y + boxes.description.height <= boxes.crest.y);
-      assert.ok(boxes.time.value.x + boxes.time.value.width < boxes.crest.x);
-      assert.ok(boxes.location.icon[0] > boxes.crest.x + boxes.crest.size);
+      assert.ok(boxes.time.x + boxes.time.width < boxes.crest.x);
+      assert.ok(boxes.location.x > boxes.crest.x + boxes.crest.size);
       if (vehicles.length) assert.ok(boxes.crest.y + boxes.crest.size < boxes.divider);
     }
-    assert.equal(!!find('Fahrzeuge:'), !!vehicles.length);
+    assert.equal(!!find('FAHRZEUGE'), !!vehicles.length);
     assert.equal(icons.length, 2 + Number(!!vehicles.length));
     if (vehicles.length) {
       const lines = texts.filter(item => item.y >= boxes.vehicles.y && item.y < 1280 && item.font.startsWith('400 '));
+      assert.ok(lines.every(item => item.x === 540));
       assert.equal(lines.length, 2);
       assert.equal(lines.map(item => item.text).join(' · '), fleet.join(' · '));
     }
+    texts.length = 0;
+    state.location = 'Ober-Ramstadt Nieder-Ramstädter Straße';
+    assert.deepEqual(draw(), []);
+    const place = texts.filter(item => item.x === boxes.location.center);
+    assert.equal(place.length, 2);
+    assert.equal(place.map(item => item.text).join(' '), state.location);
+    assert.equal(find('ALARMIERUNG').y, find('EINSATZORT').y);
+    assert.ok(place[1].y < (vehicles.length ? boxes.divider : 1280));
     texts.length = 0;
     state.descriptionAlignment = 'left';
     draw();

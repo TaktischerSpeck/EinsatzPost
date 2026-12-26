@@ -21,25 +21,18 @@ export function infoLayout(hasImage) {
 
 // The template shares its header, photo, category tag and footer with the original.
 export function iconLayout(hasCrest, hasVehicles) {
-  const gap = hasCrest ? 152 : 12;
+  const gap = hasCrest ? 180 : 32;
   const width = (layout.width - 2 * layout.margin - gap) / 2;
-  const icon = 72, inset = 80;
-  const top = hasVehicles ? 1004 : 1052;
+  const centerY = hasVehicles ? 1052 : 1116;
   const column = index => {
     const x = layout.margin + (width + gap) * index;
-    const text = { x: x + inset, width: width - inset };
-    return {
-      icon: [x - 6, top + 32 - icon / 2, icon],
-      label: { ...text, y: top, height: 32, maxSize: 24, minSize: 17, maxLines: 1, letterSpacingEm: .025 },
-      value: { ...text, y: top + 34, height: 80, maxSize: 40, minSize: 18, maxLines: 2, lineHeight: 1.25 }
-    };
+    return { x, width, center: x + width / 2 };
   };
   return {
-    description: { ...layout.description, y: hasVehicles ? 854 : 880, height: 134, maxSize: 56, letterSpacingEm: .01, middle: true },
-    time: column(0), location: column(1),
-    crest: { ...layout.crest, y: top - 12 },
+    description: { ...layout.description, y: hasVehicles ? 852 : 880, height: 134, maxSize: 52, letterSpacingEm: .01, middle: true },
+    time: column(0), location: column(1), centerY,
+    crest: { x: layout.width / 2 - 52, y: centerY - 52, size: 104 },
     divider: 1128,
-    vehicleIcon: [50, 1152, 98],
-    vehicles: { ...layout.vehicles, x: 162, width: 858, y: 1148, height: 106, maxSize: 34, middle: true }
+    vehicles: { ...layout.vehicles, y: 1184, maxSize: 32, height: 80, middle: true, separateLabel: true }
   };
 }
