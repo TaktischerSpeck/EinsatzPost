@@ -187,9 +187,10 @@ are retained across restarts. Older local drafts with compact codes remain reada
 
 ## Incident layouts
 
-New incident reports start with **Mit Symbolen** and a left-aligned description.
-Use **Layout unter dem Foto** to switch to **Original** with a centered description.
-Both layouts allow overriding the alignment. Drafts remember both settings and
+New incident reports start with **Mit Symbolen** and a centered description.
+Both layouts default to **Zentriert**. Choosing **Linksbündig** under
+**Ausrichtung der Kurzbeschreibung** keeps the description left-aligned even
+when switching layouts. Drafts remember both settings and
 drafts without a layout retain the original layout. Informative posts are unchanged.
 
 The icon layout uses locally hosted IBM Plex Sans Regular and Bold (see
