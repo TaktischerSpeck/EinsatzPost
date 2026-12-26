@@ -432,7 +432,7 @@ test('icon layout retains header and photo, reflows optional fields and wraps ve
     assert.equal(find('EINSATZ 191').x, 60);
     assert.equal(find('23.12.').x, 1020);
     assert.ok(find(state.category).y < 838);
-    assert.equal(find(state.description).x, 60);
+    assert.equal(find(state.description).x, 540);
     assert.equal(find(state.description).color, '#235CA1');
     assert.match(find(state.description).font, /IBM Plex Sans/);
     assert.equal(find('11:57 Uhr').x, boxes.time.value.x);
@@ -453,12 +453,13 @@ test('icon layout retains header and photo, reflows optional fields and wraps ve
       assert.equal(lines.map(item => item.text).join(' · '), fleet.join(' · '));
     }
     texts.length = 0;
-    state.descriptionAlignment = 'center';
+    state.descriptionAlignment = 'left';
     draw();
-    assert.equal(find(state.description).x, 540);
+    assert.equal(find(state.description).x, 60);
     state.incidentLayout = 'original';
     texts.length = icons.length = 0;
     draw();
+    assert.equal(find(state.description).x, 60);
     assert.equal(icons.length, 0);
     assert.doesNotMatch(find(state.description).font, /IBM Plex Sans/);
   }

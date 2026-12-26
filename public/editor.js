@@ -291,10 +291,7 @@ const background = adminImage('background', 'Hintergrund', 1200, false);
 const crest = adminImage('crest', 'Stadtwappen', 400, true);
 
 fields.forEach(id => $(id).addEventListener('input', render));
-$('incident-layout').addEventListener('change', () => {
-  $('description-alignment').value = $('incident-layout').value === 'icons' ? 'left' : 'center';
-  render();
-});
+$('incident-layout').addEventListener('change', render);
 $('description-alignment').addEventListener('change', render);
 $('post-form').addEventListener('submit', event => event.preventDefault());
 $('image-upload').addEventListener('change', async event => {
